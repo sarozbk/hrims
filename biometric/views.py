@@ -13,7 +13,6 @@ from threading import Event, Thread
 from urllib.parse import parse_qs, unquote
 
 import pytz
-from apscheduler.schedulers.background import BackgroundScheduler
 from django.conf import settings
 from django.contrib import messages
 from django.db.models import Q
@@ -40,7 +39,6 @@ from horilla.decorators import (
 )
 from horilla.filters import HorillaPaginator
 from horilla.http.response import HorillaRedirect
-from horilla.scheduling import register_job
 from horilla.settings import TIME_ZONE
 
 from .anviz import CrossChexCloudAPI
@@ -142,11 +140,12 @@ class ZKBioAttendance(Thread):
     - stop(): Sets the _stop_event to signal the thread to stop gracefully.
     """
 
-    def __init__(self, machine_ip, port_no, password):
+    def __init__(self, machine_ip, port_no, password, device_id=None):
         super().__init__()
         self.machine_ip = machine_ip
         self.port_no = port_no
         self.password = int(password)
+        self.device_id = device_id
         self._stop_event = Event()  # Initialize stop event
         self.conn = None
 
@@ -163,9 +162,13 @@ class ZKBioAttendance(Thread):
             conn = zk_device.connect()
             self.conn = conn
             if conn:
-                device = BiometricDevices.objects.filter(
-                    machine_ip=self.machine_ip, port=self.port_no
-                ).first()
+                device = (
+                    BiometricDevices.objects.filter(id=self.device_id).first()
+                    if self.device_id
+                    else BiometricDevices.objects.filter(
+                        machine_ip=self.machine_ip, port=self.port_no
+                    ).first()
+                )
                 if device and device.is_live:
                     while not self._stop_event.is_set():
                         attendances = conn.live_capture()
@@ -219,12 +222,15 @@ class ZKBioAttendance(Thread):
                                             continue
                             else:
                                 continue
-        except ConnectionResetError as error:
-            ZKBioAttendance(self.machine_ip, self.port_no, self.password).start()
+        except ConnectionResetError:
+            if not self._stop_event.is_set():
+                logger.exception("ZKTeco live capture connection reset")
 
     def stop(self):
         """To stop the ZK live capture mode"""
-        self.conn.end_live_capture = True
+        self._stop_event.set()
+        if self.conn:
+            self.conn.end_live_capture = True
 
 
 class COSECBioAttendanceThread(Thread):
@@ -415,6 +421,10 @@ def biometric_device_schedule(request, device_id):
             duration = scheduler_form.cleaned_data["scheduler_duration"]
             if device.machine_type == "zk":
                 try:
+                    existing_thread = settings.BIO_DEVICE_THREADS.get(device.id)
+                    if existing_thread:
+                        existing_thread.stop()
+                        del settings.BIO_DEVICE_THREADS[device.id]
                     port_no = device.port
                     machine_ip = device.machine_ip
                     password = device.zk_password
@@ -434,13 +444,7 @@ def biometric_device_schedule(request, device_id):
                     device.is_scheduler = True
                     device.is_live = False
                     device.save()
-                    scheduler = BackgroundScheduler()
-                    scheduler.add_job(
-                        lambda: zk_biometric_attendance_scheduler(device.id),
-                        "interval",
-                        seconds=str_time_seconds(device.scheduler_duration),
-                    )
-                    scheduler.start()
+                    conn.disconnect()
                     return HorillaRedirect(request)
                 except Exception as error:
                     logger.error("An error comes in biometric_device_schedule ", error)
@@ -464,56 +468,28 @@ def biometric_device_schedule(request, device_id):
                 device.is_scheduler = True
                 device.scheduler_duration = duration
                 device.save()
-                scheduler = BackgroundScheduler()
-                scheduler.add_job(
-                    lambda: anviz_biometric_attendance_scheduler(device.id),
-                    "interval",
-                    seconds=str_time_seconds(device.scheduler_duration),
-                )
-                scheduler.start()
                 return HorillaRedirect(request)
             elif device.machine_type == "dahua":
                 device.is_scheduler = True
                 device.is_live = False
                 device.scheduler_duration = duration
                 device.save()
-                scheduler = BackgroundScheduler()
-                scheduler.add_job(
-                    lambda: dahua_biometric_attendance_scheduler(device.id),
-                    "interval",
-                    seconds=str_time_seconds(device.scheduler_duration),
-                )
-                scheduler.start()
                 return HorillaRedirect(request)
             elif device.machine_type == "cosec":
                 device.is_scheduler = True
                 device.is_live = False
                 device.scheduler_duration = duration
                 device.save()
-                scheduler = BackgroundScheduler()
                 existing_thread = settings.BIO_DEVICE_THREADS.get(device.id)
                 if existing_thread:
                     existing_thread.stop()
                     del settings.BIO_DEVICE_THREADS[device.id]
-                scheduler.add_job(
-                    lambda: cosec_biometric_attendance_scheduler(device.id),
-                    "interval",
-                    seconds=str_time_seconds(device.scheduler_duration),
-                )
-                scheduler.start()
                 return HorillaRedirect(request)
             elif device.machine_type == "etimeoffice":
                 device.is_scheduler = True
                 device.is_live = False
                 device.scheduler_duration = duration
                 device.save()
-                scheduler = BackgroundScheduler()
-                scheduler.add_job(
-                    lambda: etimeoffice_biometric_attendance_scheduler(device.id),
-                    "interval",
-                    seconds=str_time_seconds(device.scheduler_duration),
-                )
-                scheduler.start()
                 return HorillaRedirect(request)
             else:
                 return HorillaRedirect(request)
@@ -2101,13 +2077,14 @@ def biometric_device_live(request):
                     ommit_ping=False,
                 )
                 conn = zk_device.connect()
-                instance = ZKBioAttendance(machine_ip, port_no, password)
+                instance = ZKBioAttendance(machine_ip, port_no, password, device.id)
                 conn.test_voice(index=14)
                 if conn:
                     device.is_live = True
                     device.is_scheduler = False
                     device.save()
                     instance.start()
+                    settings.BIO_DEVICE_THREADS[device.id] = instance
             elif device.machine_type == "cosec":
                 cosec = COSECBiometric(
                     device.machine_ip,
@@ -2167,7 +2144,7 @@ def biometric_device_live(request):
     else:
         device.is_live = False
         device.save()
-        if device.machine_type == "cosec":
+        if device.machine_type in ("zk", "cosec"):
             existing_thread = settings.BIO_DEVICE_THREADS.get(device.id)
             if existing_thread:
                 existing_thread.stop()
@@ -2669,16 +2646,6 @@ def etimeoffice_biometric_attendance_scheduler(device_id):
         etimeoffice_biometric_attendance_logs(device)
 
 
-# Device polling runs as one registered job in the scheduler process rather
-# than a BackgroundScheduler started at import. Import happens once per
-# gunicorn worker, so the old form started a scheduler per worker per device
-# and polled each device N times over. It also queried the database at import
-# time and swallowed every failure with a bare `except: pass`.
-#
-# Devices are read on each tick instead of at registration, so adding or
-# reconfiguring a device takes effect without a restart. Interval is the
-# shortest configured duration; each device is polled only when its own
-# interval has elapsed.
 _BIOMETRIC_SCHEDULERS = {
     "anviz": anviz_biometric_attendance_scheduler,
     "zk": zk_biometric_attendance_scheduler,
@@ -2723,11 +2690,3 @@ def poll_biometric_devices():
                 device.pk,
                 device.machine_type,
             )
-
-
-register_job(
-    poll_biometric_devices,
-    "interval",
-    job_id="biometric.poll_devices",
-    minutes=1,
-)
