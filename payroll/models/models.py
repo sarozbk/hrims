@@ -3409,6 +3409,52 @@ class PayAdjustment(HorillaModel):
         return updated, problems
 
 
+class SalaryScale(HorillaModel):
+    """Effective-dated salary for a position and employee grade."""
+
+    job_position = models.ForeignKey(
+        JobPosition,
+        on_delete=models.PROTECT,
+        related_name="salary_scales",
+        verbose_name=_("Job Position"),
+    )
+    grade = models.PositiveIntegerField(
+        default=0,
+        verbose_name=_("Grade"),
+        help_text=_("Grades start at 0."),
+    )
+    amount = models.FloatField(verbose_name=_("Salary"))
+    effective_from = models.DateField(verbose_name=_("Effective From"))
+    effective_to = models.DateField(
+        null=True, blank=True, verbose_name=_("Effective To")
+    )
+    company_id = models.ForeignKey(
+        Company, null=True, editable=False, on_delete=models.PROTECT
+    )
+    objects = HorillaCompanyManager("job_position__department_id__company_id")
+
+    class Meta:
+        ordering = ["job_position", "grade", "-effective_from"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["job_position", "grade", "effective_from", "company_id"],
+                name="unique_salary_scale_start",
+            )
+        ]
+        verbose_name = _("Salary Scale")
+        verbose_name_plural = _("Salary Scales")
+
+    def __str__(self):
+        return f"{self.job_position} - Grade {self.grade}"
+
+    def clean(self):
+        super().clean()
+        if self.effective_to and self.effective_to < self.effective_from:
+            raise ValidationError(_("Effective To must be after Effective From."))
+        if self.amount < 0:
+            raise ValidationError(_("Salary cannot be negative."))
+
+
 class SalaryStructure(HorillaModel):
     """
     Salary Structure model

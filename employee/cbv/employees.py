@@ -165,6 +165,7 @@ class EmployeesList(HorillaListView):
         "employee_work_info__basic_salary",
         "employee_work_info__salary_hour",
         "employee_work_info__contract_end_date",
+        "employee_work_info__grade",
         "employee_work_info__company_id",
         "employee_bank_details__bank_name",
         "employee_bank_details__branch",
@@ -217,6 +218,7 @@ class EmployeesList(HorillaListView):
         "employee_work_info__email",
         "employee_work_info__mobile",
         "employee_work_info__date_joining",
+        "employee_work_info__grade",
         "employee_work_info__contract_end_date",
         "employee_work_info__basic_salary",
         "employee_work_info__salary_hour",
@@ -722,6 +724,7 @@ class EmployeeNav(HorillaNavView):
         ("employee_work_info__job_role_id", _("Job Role")),
         ("employee_work_info__reporting_manager_id", _("Reporting Manager")),
         ("employee_work_info__company_id", _("Company")),
+        ("employee_work_info__grade", _("Grade")),
     ]
     nested_group_by_fields = [
         ("employee_work_info__department_id", _("Department")),
@@ -731,6 +734,7 @@ class EmployeeNav(HorillaNavView):
         ("employee_work_info__work_type_id", _("Work Type")),
         ("employee_work_info__reporting_manager_id", _("Reporting Manager")),
         ("employee_work_info__company_id", _("Company")),
+        ("employee_work_info__grade", _("Grade")),
     ]
 
 

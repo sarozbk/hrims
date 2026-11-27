@@ -107,6 +107,9 @@ class EmployeeFilter(HorillaFilterSet):
         return queryset.filter(pk__in=ids)
 
     search = django_filters.CharFilter(method="filter_by_name")
+    grade = django_filters.NumberFilter(
+        field_name="employee_work_info__grade", label=_("Grade")
+    )
     search_field = django_filters.CharFilter(method="search_in")
     selected_search_field = django_filters.ChoiceFilter(
         label="Search Field",

@@ -25,6 +25,7 @@ from payroll.models.models import (
     PayslipAutoGenerate,
     Reimbursement,
     ReimbursementrequestComment,
+    SalaryScale,
 )
 from payroll.models.tax_models import PayrollSettings, TaxBracket
 
@@ -76,3 +77,4 @@ admin.site.register(Reimbursement)
 admin.site.register(ReimbursementrequestComment)
 admin.site.register(MultipleCondition)
 admin.site.register(PayslipAutoGenerate)
+admin.site.register(SalaryScale)

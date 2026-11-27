@@ -1003,6 +1003,11 @@ class EmployeeWorkInformation(models.Model):
     contract_end_date = models.DateField(
         blank=True, null=True, verbose_name=_("Contract End Date")
     )
+    grade = models.PositiveIntegerField(
+        default=0,
+        verbose_name=_("Grade"),
+        help_text=_("Employee grade. Grades start at 0."),
+    )
     basic_salary = models.IntegerField(
         null=True, blank=True, default=0, verbose_name=_("Basic Salary")
     )
@@ -1045,6 +1050,7 @@ class EmployeeWorkInformation(models.Model):
             "shift_id",
             "date_joining",
             "contract_end_date",
+            "grade",
             "basic_salary",
             "salary_hour",
         ]

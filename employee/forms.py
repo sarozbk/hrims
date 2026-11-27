@@ -596,6 +596,7 @@ excel_columns = [
     ("employee_work_info__basic_salary", _("Basic Salary")),
     ("employee_work_info__salary_hour", _("Salary Hour")),
     ("employee_work_info__contract_end_date", _("Contract End Date")),
+    ("employee_work_info__grade", _("Grade")),
     ("employee_work_info__company_id", _("Company")),
     ("employee_bank_details__bank_name", _("Bank Name")),
     ("employee_bank_details__branch", _("Branch")),
