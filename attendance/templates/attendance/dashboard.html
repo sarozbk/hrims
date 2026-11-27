@@ -1594,13 +1594,22 @@
                 window.location.href = url + sep + qs.toString();
             }
 
-            document.getElementById("am-date").textContent =
-                new Date().toLocaleDateString(uiLocale, {
+            function attendanceDateLabel(date) {
+                const nepali = window.horillaNepaliCalendar &&
+                    window.horillaNepaliCalendar.formatDate(date);
+                if (nepali) {
+                    return date.toLocaleDateString(uiLocale, { weekday: "long" }) +
+                        ", " + nepali + " BS";
+                }
+                return date.toLocaleDateString(uiLocale, {
                     weekday: "long",
                     year: "numeric",
                     month: "long",
                     day: "numeric",
                 });
+            }
+            document.getElementById("am-date").textContent =
+                attendanceDateLabel(new Date());
 
             // ═══════════════════════════════════════════
             //  CHART REORDER + VISIBILITY SYSTEM
@@ -1940,6 +1949,21 @@
                 return fetch(urlWithPeriod(url));
             }
 
+            function attendancePeriodLabel() {
+                const from = new Date(amFromInput.value + "T00:00:00");
+                const to = new Date(amToInput.value + "T00:00:00");
+                const nepali = window.horillaNepaliCalendar;
+                if (nepali) {
+                    if (from.getFullYear() === to.getFullYear() &&
+                        from.getMonth() === to.getMonth()) {
+                        return nepali.formatMonthYear(from) + " BS";
+                    }
+                    return nepali.formatDate(from) + " – " +
+                        nepali.formatDate(to) + " BS";
+                }
+                return from.toLocaleDateString(uiLocale, { month: "long", year: "numeric" });
+            }
+
             function _weekBounds(t) {
                 const dow = (t.getDay() - {{ first_day_of_week|default:1 }} + 7) % 7; // days since the configured first day of the week
                 const f = new Date(t.getFullYear(), t.getMonth(), t.getDate() - dow);
@@ -2018,6 +2042,12 @@
             );
             amInitPeriod();
             amHighlightPreset();
+            document.addEventListener("horilla-nepali-calendar-ready", () => {
+                document.getElementById("am-date").textContent =
+                    attendanceDateLabel(new Date());
+                const calendarMonth = document.getElementById("calendar-month");
+                if (calendarMonth) calendarMonth.textContent = attendancePeriodLabel();
+            });
 
             // ═══════════════════════════════════════════
             //  DATA FETCHES
@@ -2489,6 +2519,7 @@
                     .then((r) => r.json())
                     .then((data) => {
                         document.getElementById("calendar-month").textContent =
+                            attendancePeriodLabel() ||
                             data.period_label ||
                             data.month ||
                             '{% trans "Present rate by day"|escapejs %}';

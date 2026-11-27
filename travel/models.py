@@ -12,6 +12,8 @@ TRAVEL_STATUS = (
     ("requested", _("Requested")),
     ("approved", _("Approved")),
     ("rejected", _("Rejected")),
+    ("cancel_requested", _("Cancellation Requested")),
+    ("cancelled", _("Cancelled")),
 )
 
 

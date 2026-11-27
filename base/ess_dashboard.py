@@ -43,8 +43,28 @@ def _parse_period(request):
 
 
 def _parse_month(request):
-    """Parse ?month=YYYY-MM into that month's (first, last) day, or None.
-    A month later than the current one falls back to the current month."""
+    """Parse a selected AD or BS month into its Gregorian date range."""
+    bs_month = request.GET.get("bs_month", "")
+    if bs_month:
+        try:
+            import nepali_datetime
+
+            year, month = (int(p) for p in bs_month.split("-"))
+            first_bs = nepali_datetime.date(year, month, 1)
+            today_bs = nepali_datetime.date.from_datetime_date(date.today())
+            first_bs = min(first_bs, today_bs.replace(day=1))
+            next_bs = (
+                nepali_datetime.date(first_bs.year + 1, 1, 1)
+                if first_bs.month == 12
+                else nepali_datetime.date(first_bs.year, first_bs.month + 1, 1)
+            )
+            first = first_bs.to_datetime_date()
+            last = next_bs.to_datetime_date() - timedelta(days=1)
+            return first, last
+        except (ValueError, TypeError):
+            return None
+
+    # Backward-compatible AD month support for existing callers.
     try:
         year, month = (int(p) for p in request.GET.get("month", "").split("-"))
         first = date(year, month, 1)
@@ -73,12 +93,17 @@ def ess_dashboard(request):
 
     from base.dashboard_roles import can_see_analytics_home, resolve_home_role
 
+    import nepali_datetime
+
+    today = date.today()
+    today_bs = nepali_datetime.date.from_datetime_date(today)
     return render(
         request,
         "base/ess_dashboard.html",
         {
             "employee": employee,
-            "today": date.today(),
+            "today": today,
+            "today_bs_month": f"{today_bs.year:04d}-{today_bs.month:02d}",
             # Users who can see the admin-level dashboard get a switch to it.
             "can_switch_to_main_dashboard": can_see_analytics_home(
                 resolve_home_role(request)

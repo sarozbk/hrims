@@ -69,6 +69,34 @@
     return typeof bsDate === "string" ? bsDate : "";
   }
 
+  // Keep stored/query values in AD, but expose a shared Nepali-first formatter
+  // for dashboard and other UI labels.
+  const bsMonths = [
+    "Baishakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin",
+    "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra",
+  ];
+  function adValue(value) {
+    if (value instanceof Date) {
+      return value.getFullYear() + "-" +
+        String(value.getMonth() + 1).padStart(2, "0") + "-" +
+        String(value.getDate()).padStart(2, "0");
+    }
+    return String(value || "").slice(0, 10);
+  }
+  window.horillaNepaliCalendar = {
+    formatDate(value, includeYear = true) {
+      const parts = toBikramSambatDate(adValue(value)).split("-").map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return "";
+      return parts[2] + " " + bsMonths[parts[1] - 1] +
+        (includeYear ? " " + parts[0] : "");
+    },
+    formatMonthYear(value) {
+      const parts = toBikramSambatDate(adValue(value)).split("-").map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return "";
+      return bsMonths[parts[1] - 1] + " " + parts[0];
+    },
+  };
+
   function dispatchDateEvents(input) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -203,6 +231,7 @@
         initializePicker(input);
       }
     });
+    document.dispatchEvent(new Event("horilla-nepali-calendar-ready"));
   }
 
   if (!window.horillaNepaliDatepickerInitialized) {

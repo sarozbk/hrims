@@ -971,7 +971,7 @@
                         </div>
                         <div class="ess-month-filter">
                             <button type="button" id="essCalPrev" title="{% trans 'Previous month' %}">&lsaquo;</button>
-                            <input type="month" id="essCalMonth" title="{% trans 'Month' %}" />
+                            <select id="essCalMonth" title="{% trans 'Nepali month' %}" aria-label="{% trans 'Nepali month' %}"></select>
                             <button type="button" id="essCalNext" title="{% trans 'Next month' %}">&rsaquo;</button>
                         </div>
                     </div>
@@ -1065,8 +1065,17 @@
             // Format dates in the language selected in Horilla, not the browser's.
             var uiLocale = window.CURRENT_LANGUAGE || 'en-US';
 
-            document.getElementById('essHeaderDate').textContent =
-                today.toLocaleDateString(uiLocale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            function essDateLabel(date) {
+                var nepali = window.horillaNepaliCalendar &&
+                    window.horillaNepaliCalendar.formatDate(date);
+                if (nepali) {
+                    return date.toLocaleDateString(uiLocale, { weekday: 'long' }) + ', ' + nepali + ' BS';
+                }
+                return date.toLocaleDateString(uiLocale, {
+                    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+                });
+            }
+            document.getElementById('essHeaderDate').textContent = essDateLabel(today);
 
             // ── Period picker (matches onboarding/recruitment dashboards) ──────────────
             var PERIOD_KEY = 'ess_period_v1';
@@ -1107,7 +1116,10 @@
                 var lbl = '';
                 if (fromInput.value) {
                 var d = new Date(fromInput.value + 'T00:00:00');
-                lbl = d.toLocaleDateString(uiLocale, { month: 'long', year: 'numeric' });
+                lbl = (window.horillaNepaliCalendar &&
+                    window.horillaNepaliCalendar.formatMonthYear(d)) ||
+                    d.toLocaleDateString(uiLocale, { month: 'long', year: 'numeric' });
+                if (window.horillaNepaliCalendar) lbl += ' BS';
                 }
                 var calLabel = document.getElementById('essCalMonthLabel');
                 if (calLabel) calLabel.textContent = lbl;
@@ -1167,6 +1179,10 @@
 
             initPeriod();
             syncPresetActive();
+            document.addEventListener('horilla-nepali-calendar-ready', function () {
+                document.getElementById('essHeaderDate').textContent = essDateLabel(new Date());
+                syncMonthLabels();
+            });
             syncMonthLabels();
 
             // ── KPI Cards ────────────────────────────────────────────────────────────────
@@ -1221,27 +1237,60 @@
             var calMonthInput = document.getElementById('essCalMonth');
             var calPrevBtn    = document.getElementById('essCalPrev');
             var calNextBtn    = document.getElementById('essCalNext');
-            var curMonth      = today.getFullYear() + '-' + pad2(today.getMonth() + 1);
-            calMonthInput.max   = curMonth;
-            calMonthInput.value = curMonth;
+            var curBsMonth = "{{ today_bs_month|escapejs }}";
+            var selectedBsMonth = curBsMonth;
+
+            function shiftBsMonth(value, delta) {
+                var p = value.split('-').map(Number);
+                var month = p[1] + delta;
+                var year = p[0];
+                if (month < 1) { year -= 1; month = 12; }
+                if (month > 12) { year += 1; month = 1; }
+                return year + '-' + pad2(month);
+            }
+            function bsMonthLabel(value) {
+                var monthNames = [
+                    'Baishakh', 'Jestha', 'Ashadh', 'Shrawan', 'Bhadra', 'Ashwin',
+                    'Kartik', 'Mangsir', 'Poush', 'Magh', 'Falgun', 'Chaitra'
+                ];
+                var p = value.split('-');
+                return monthNames[Number(p[1]) - 1] + ' ' + p[0] + ' BS';
+            }
+            function populateBsMonths() {
+                calMonthInput.innerHTML = '';
+                var month = curBsMonth;
+                for (var i = 0; i < 24; i += 1) {
+                    var option = document.createElement('option');
+                    option.value = month;
+                    option.textContent = bsMonthLabel(month);
+                    calMonthInput.appendChild(option);
+                    month = shiftBsMonth(month, -1);
+                }
+                calMonthInput.value = selectedBsMonth;
+            }
+            populateBsMonths();
 
             function shiftCalMonth(delta) {
-                var p = (calMonthInput.value || curMonth).split('-');
-                var d = new Date(+p[0], +p[1] - 1 + delta, 1);
-                calMonthInput.value = d.getFullYear() + '-' + pad2(d.getMonth() + 1);
+                selectedBsMonth = shiftBsMonth(calMonthInput.value || curBsMonth, delta);
+                if (selectedBsMonth > curBsMonth) selectedBsMonth = curBsMonth;
+                calMonthInput.value = selectedBsMonth;
                 loadMonthlySummary();
             }
             calPrevBtn.addEventListener('click', function () { shiftCalMonth(-1); });
             calNextBtn.addEventListener('click', function () { shiftCalMonth(1); });
             calMonthInput.addEventListener('change', function () {
-                if (!calMonthInput.value || calMonthInput.value > curMonth) calMonthInput.value = curMonth;
+                if (!calMonthInput.value || calMonthInput.value > curBsMonth) {
+                    calMonthInput.value = curBsMonth;
+                }
+                selectedBsMonth = calMonthInput.value;
                 loadMonthlySummary();
             });
 
             function loadMonthlySummary() {
-                if (calMonthInput.value > curMonth) calMonthInput.value = curMonth;
-                calNextBtn.disabled = calMonthInput.value >= curMonth;
-                fetch('{% url "ess-monthly-summary" %}?month=' + encodeURIComponent(calMonthInput.value || curMonth))
+                if (calMonthInput.value > curBsMonth) calMonthInput.value = curBsMonth;
+                selectedBsMonth = calMonthInput.value || curBsMonth;
+                calNextBtn.disabled = selectedBsMonth >= curBsMonth;
+                fetch('{% url "ess-monthly-summary" %}?bs_month=' + encodeURIComponent(selectedBsMonth))
                 .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
                 .then(function (html) {
                     document.getElementById('essMonthlySummary').innerHTML = html;

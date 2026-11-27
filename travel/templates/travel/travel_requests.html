@@ -1,11 +1,46 @@
 {% extends 'index.html' %}
 {% load i18n payroll_calendar %}
 {% block content %}
+<style>
+  .travel-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .travel-status__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .travel-status--requested { color: #d97706; }
+  .travel-status--approved { color: #15803d; }
+  .travel-status--rejected,
+  .travel-status--cancelled { color: #dc2626; }
+  .travel-status--cancel_requested { color: #7c3aed; }
+  .travel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 260px;
+  }
+  .travel-reject-form {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .travel-reject-form input {
+    width: 145px;
+    min-height: 30px;
+  }
+</style>
 <div class="oh-wrapper">
   <div class="oh-container" style="padding-top:1.25rem;">
     <div class="d-flex justify-content-between align-items-center mb-4">
-      <h1 class="oh-main__titlebar-title">{% trans "Travel Requests" %}</h1>
-      {% if employee %}<a class="oh-btn oh-btn--secondary" href="{% url 'travel-request-create' %}">{% trans "Request Travel" %}</a>{% endif %}
+      <h1 class="oh-main__titlebar-title">{{ page_title }}</h1>
+      {% if show_request and employee %}<a class="oh-btn oh-btn--secondary" href="{% url 'travel-request-create' %}">{% trans "Request Travel" %}</a>{% endif %}
     </div>
     {% if messages %}{% for message in messages %}<div class="oh-alert oh-alert--{{ message.tags }} mb-2">{{ message }}</div>{% endfor %}{% endif %}
     <div class="oh-card p-3" style="overflow-x:auto;">
@@ -14,15 +49,31 @@
         <tbody>
         {% for item in travel_requests %}
           <tr>
-            <td>{{ item.employee.get_full_name }}</td><td>{{ item.destination }}</td><td>{{ item.purpose|truncatechars:70 }}</td>
-            <td>{{ item.departure_date|payroll_date }} – {{ item.return_date|payroll_date }}</td><td>{{ item.get_status_display }}</td>
-            <td class="d-flex gap-2 align-items-center">
+            <td>{{ item.employee.get_full_name }}</td>
+            <td>{{ item.destination }}</td>
+            <td>{{ item.purpose|truncatechars:70 }}</td>
+            <td>{{ item.departure_date|payroll_date }} – {{ item.return_date|payroll_date }}</td>
+            <td>
+              <span class="oh-checkpoint-badge travel-status travel-status--{{ item.status }}">
+                <span class="travel-status__dot"></span>{{ item.get_status_display }}
+              </span>
+            </td>
+            <td>
+              <div class="travel-actions">
               {% if item.status == 'approved' %}<a class="oh-btn oh-btn--small oh-btn--secondary" href="{% url 'travel-order-print' item.pk %}" target="_blank">{% trans "Print Order" %}</a>{% endif %}
               {% if item.can_decide %}
-                <form method="post" action="{% url 'travel-request-decide' item.pk 'approve' %}">{% csrf_token %}<button class="oh-btn oh-btn--small" type="submit">{% trans "Approve" %}</button></form>
-                <form method="post" action="{% url 'travel-request-decide' item.pk 'reject' %}">{% csrf_token %}<input name="reject_reason" placeholder="{% trans 'Reason (optional)' %}" aria-label="{% trans 'Rejection reason' %}" style="width:130px;"><button class="oh-btn oh-btn--small" type="submit">{% trans "Reject" %}</button></form>
+                <form method="post" action="{% url 'travel-request-decide' item.pk 'approve' %}">{% csrf_token %}<button class="oh-btn oh-btn--small oh-btn--success" type="submit">{% trans "Approve" %}</button></form>
+                <form class="travel-reject-form" method="post" action="{% url 'travel-request-decide' item.pk 'reject' %}">{% csrf_token %}<input name="reject_reason" placeholder="{% trans 'Reason (optional)' %}" aria-label="{% trans 'Rejection reason' %}"><button class="oh-btn oh-btn--small oh-btn--danger" type="submit">{% trans "Reject" %}</button></form>
+              {% endif %}
+              {% if item.can_cancel %}
+                <form method="post" action="{% url 'travel-request-decide' item.pk 'cancel' %}">{% csrf_token %}<button class="oh-btn oh-btn--small oh-btn--danger" type="submit">{% if item.status == 'approved' %}{% trans "Request Cancellation" %}{% else %}{% trans "Cancel" %}{% endif %}</button></form>
+              {% endif %}
+              {% if item.can_decide_cancellation %}
+                <form method="post" action="{% url 'travel-request-decide' item.pk 'approve_cancel' %}">{% csrf_token %}<button class="oh-btn oh-btn--small oh-btn--success" type="submit">{% trans "Approve Cancellation" %}</button></form>
+                <form method="post" action="{% url 'travel-request-decide' item.pk 'reject_cancel' %}">{% csrf_token %}<button class="oh-btn oh-btn--small oh-btn--danger" type="submit">{% trans "Reject Cancellation" %}</button></form>
               {% endif %}
               {% if item.status == 'rejected' and item.reject_reason %}<span title="{{ item.reject_reason }}">{% trans "Reason" %}</span>{% endif %}
+              </div>
             </td>
           </tr>
         {% empty %}<tr><td colspan="6" class="text-center p-4">{% trans "No travel requests found." %}</td></tr>{% endfor %}

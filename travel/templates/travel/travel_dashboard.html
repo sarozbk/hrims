@@ -1,0 +1,90 @@
+{% extends 'index.html' %}
+{% load i18n payroll_calendar %}
+
+{% block content %}
+<div class="oh-wrapper">
+  <div class="oh-container" style="padding-top:1.25rem;">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+      <h1 class="oh-main__titlebar-title">{% trans "Travel Dashboard" %}</h1>
+      {% if request.user.employee_get %}
+        <a class="oh-btn oh-btn--secondary" href="{% url 'travel-request-create' %}">{% trans "Request Travel" %}</a>
+      {% endif %}
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-4">
+        <div class="oh-card p-3">
+          <div class="text-muted">{% trans "Travelling Today" %}</div>
+          <div class="fs-3 fw-bold">{{ active_count }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="oh-card p-3">
+          <div class="text-muted">{% trans "Upcoming Trips" %}</div>
+          <div class="fs-3 fw-bold">{{ upcoming_count }}</div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="oh-card p-3">
+          <div class="text-muted">{% trans "Approved Trips" %}</div>
+          <div class="fs-3 fw-bold">{{ total_trips }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="oh-card p-3 mb-4" style="overflow-x:auto;">
+      <h2 class="h5 mb-3">{% trans "Currently Travelling" %}</h2>
+      <table class="oh-table w-100">
+        <thead>
+          <tr>
+            <th>{% trans "Employee" %}</th>
+            <th>{% trans "Destination" %}</th>
+            <th>{% trans "Travel Dates" %}</th>
+            <th>{% trans "Purpose" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for trip in active_trips %}
+            <tr>
+              <td>{{ trip.employee.get_full_name }}</td>
+              <td>{{ trip.destination }}</td>
+              <td>{{ trip.departure_date|payroll_date }} – {{ trip.return_date|payroll_date }}</td>
+              <td>{{ trip.purpose|truncatechars:90 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-center p-4">{% trans "No employees are travelling today." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="oh-card p-3" style="overflow-x:auto;">
+      <h2 class="h5 mb-3">{% trans "Upcoming Travel" %}</h2>
+      <table class="oh-table w-100">
+        <thead>
+          <tr>
+            <th>{% trans "Employee" %}</th>
+            <th>{% trans "Destination" %}</th>
+            <th>{% trans "Departure" %}</th>
+            <th>{% trans "Return" %}</th>
+            <th>{% trans "Purpose" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for trip in upcoming_trips %}
+            <tr>
+              <td>{{ trip.employee.get_full_name }}</td>
+              <td>{{ trip.destination }}</td>
+              <td>{{ trip.departure_date|payroll_date }}</td>
+              <td>{{ trip.return_date|payroll_date }}</td>
+              <td>{{ trip.purpose|truncatechars:90 }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-center p-4">{% trans "No upcoming travel." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

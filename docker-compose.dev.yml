@@ -1,0 +1,33 @@
+services:
+  web:
+    image: hrims-web:latest
+    container_name: hrims-dev-web
+    restart: unless-stopped
+
+    env_file:
+      - .env.dev
+
+    environment:
+      HORILLA_SKIP_RELEASE_TASKS: "1"
+
+    command:
+      - python
+      - manage.py
+      - runserver
+      - 0.0.0.0:8000
+
+    volumes:
+      - .:/app
+      - ./dev-media:/app/media
+      - ./dev-staticfiles:/app/staticfiles
+
+    ports:
+      - "127.0.0.1:8001:8000"
+
+    networks:
+      - hrims_existing
+
+networks:
+  hrims_existing:
+    external: true
+    name: hrims_default

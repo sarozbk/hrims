@@ -2384,9 +2384,17 @@
                 return `<div class="md-kpi-card"><a href="${href}" class="md-kpi-card__hit">${body}</a>${subHtml}</div>`;
             };
 
-            document.getElementById('md-date').textContent = new Date().toLocaleDateString('en-US', {
-                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-            });
+            function dashboardDateLabel(date) {
+                const nepali = window.horillaNepaliCalendar &&
+                    window.horillaNepaliCalendar.formatDate(date);
+                if (nepali) {
+                    return date.toLocaleDateString('en-US', { weekday: 'long' }) + ', ' + nepali + ' BS';
+                }
+                return date.toLocaleDateString('en-US', {
+                    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+                });
+            }
+            document.getElementById('md-date').textContent = dashboardDateLabel(new Date());
 
             // ═══════════════════════════════════════════
             //  PERIOD PICKER
@@ -2521,6 +2529,9 @@
                 this_year: '{% trans "This Year"|escapejs %}',
             };
             function shortDate(d) {
+                const nepali = window.horillaNepaliCalendar &&
+                    window.horillaNepaliCalendar.formatDate(d);
+                if (nepali) return nepali + ' BS';
                 return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
             }
             function periodLabel() {
@@ -2529,9 +2540,14 @@
                 const to = new Date(toInput.value + 'T00:00:00');
                 let detail;
                 if (preset === 'this_month' || preset === 'last_month') {
-                    detail = from.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                    const nepaliMonth = window.horillaNepaliCalendar &&
+                        window.horillaNepaliCalendar.formatMonthYear(from);
+                    detail = nepaliMonth ? nepaliMonth + ' BS' :
+                        from.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
                 } else if (preset === 'this_year') {
-                    detail = String(from.getFullYear());
+                    const nepaliYear = window.horillaNepaliCalendar &&
+                        window.horillaNepaliCalendar.formatDate(from).split(' ').pop();
+                    detail = nepaliYear ? nepaliYear + ' BS' : String(from.getFullYear());
                 } else if (preset === 'today') {
                     detail = shortDate(from);
                 } else {
@@ -2543,7 +2559,11 @@
             function applyPeriodLabels() {
                 const label = ' — ' + periodLabel();
                 document.querySelectorAll('[data-period-label]').forEach(el => { el.textContent = label; });
-                const yearLabel = ' — ' + '{% trans "Year"|escapejs %}' + ' ' + new Date(toInput.value + 'T00:00:00').getFullYear();
+                const yearDate = new Date(toInput.value + 'T00:00:00');
+                const nepaliYear = window.horillaNepaliCalendar &&
+                    window.horillaNepaliCalendar.formatDate(yearDate).split(' ').pop();
+                const yearLabel = ' — ' + '{% trans "Year"|escapejs %}' + ' ' +
+                    (nepaliYear ? nepaliYear + ' BS' : yearDate.getFullYear());
                 document.querySelectorAll('[data-period-year-label]').forEach(el => { el.textContent = yearLabel; });
             }
 
@@ -2564,6 +2584,10 @@
             initPeriod();
             highlightPreset(detectPreset());
             applyPeriodLabels();
+            document.addEventListener('horilla-nepali-calendar-ready', () => {
+                document.getElementById('md-date').textContent = dashboardDateLabel(new Date());
+                applyPeriodLabels();
+            });
 
             // ═══════════════════════════════════════════
             //  CHART REORDER + VISIBILITY SYSTEM

@@ -1,0 +1,14 @@
+FROM hrims-web:latest
+
+USER root
+
+# Development tools
+RUN pip install --no-cache-dir watchfiles
+
+WORKDIR /app
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
