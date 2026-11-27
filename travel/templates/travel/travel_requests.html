@@ -19,6 +19,11 @@
   .travel-status--rejected,
   .travel-status--cancelled { color: #dc2626; }
   .travel-status--cancel_requested { color: #7c3aed; }
+  .travel-row--requested td:first-child { border-left: 4px solid #f59e0b; }
+  .travel-row--approved td:first-child { border-left: 4px solid #84cc16; }
+  .travel-row--rejected td:first-child,
+  .travel-row--cancelled td:first-child { border-left: 4px solid #ef4444; }
+  .travel-row--cancel_requested td:first-child { border-left: 4px solid #8b5cf6; }
   .travel-actions {
     display: flex;
     flex-wrap: wrap;
@@ -48,7 +53,7 @@
         <thead><tr><th>{% trans "Employee" %}</th><th>{% trans "Destination" %}</th><th>{% trans "Purpose" %}</th><th>{% trans "Travel Dates" %}</th><th>{% trans "Status" %}</th><th>{% trans "Actions" %}</th></tr></thead>
         <tbody>
         {% for item in travel_requests %}
-          <tr>
+          <tr class="travel-row--{{ item.status }}">
             <td>{{ item.employee.get_full_name }}</td>
             <td>{{ item.destination }}</td>
             <td>{{ item.purpose|truncatechars:70 }}</td>

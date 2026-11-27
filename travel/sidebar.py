@@ -22,6 +22,11 @@ SUBMENUS = [
         "menu": _("Travel Requests"),
         "redirect": reverse_lazy("travel-requests"),
     },
+    {
+        "menu": _("Configuration"),
+        "redirect": reverse_lazy("travel-settings"),
+        "accessibility": "travel.sidebar.settings_accessibility",
+    },
 ]
 
 
@@ -42,3 +47,7 @@ def approval_accessibility(request, submenu, user_perms, *args, **kwargs):
     from employee.models import EmployeeWorkInformation
 
     return EmployeeWorkInformation.objects.filter(reporting_manager_id=employee).exists()
+
+
+def settings_accessibility(request, submenu, user_perms, *args, **kwargs):
+    return request.user.has_perm("travel.change_travelsettings")

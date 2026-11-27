@@ -1,0 +1,70 @@
+{% extends 'index.html' %}
+{% load i18n %}
+{% block content %}
+<div class="oh-wrapper">
+  <div class="oh-container" style="padding-top:1.25rem;max-width:900px;">
+    <div class="oh-main__titlebar mb-4">
+      <h1 class="oh-main__titlebar-title">{% trans "Travel Configuration" %}</h1>
+    </div>
+    <form method="post" class="oh-card p-4">
+      {% csrf_token %}
+      <div class="oh-input-group mb-3">
+        <label class="oh-label" for="approval_policy">{% trans "Approval Policy" %}</label>
+        <select class="oh-input" id="approval_policy" name="approval_policy">
+          {% for value, label in approval_policies %}
+            <option value="{{ value }}" {% if settings.approval_policy == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="oh-input-group mb-3">
+        <label class="oh-label" for="allowed_modes">{% trans "Allowed Travel Modes" %}</label>
+        <textarea class="oh-input" id="allowed_modes" name="allowed_modes" rows="5">{{ settings.allowed_modes }}</textarea>
+        <small class="text-muted">{% trans "Enter one mode per line." %}</small>
+      </div>
+      <hr>
+      <h2 class="h5 mb-3">{% trans "Travel Order Template" %}</h2>
+      <div class="oh-input-group mb-3">
+        <label class="oh-label" for="order_template">{% trans "Document Body" %}</label>
+        <textarea class="oh-input" id="order_template" name="order_template" data-summernote="" style="display:none;">{{ order_template }}</textarea>
+        <small class="text-muted">{% trans "Edit the complete document like a Word document. Use the placeholders below for request data." %}</small>
+      </div>
+      <div class="border rounded p-3 mb-3 bg-light">
+        <strong>{% trans "Available placeholders" %}</strong>
+        <div class="mt-2 d-flex flex-wrap gap-2">
+          {% for variable in order_template_variables %}
+            <code>{% templatetag openvariable %} {{ variable }} {% templatetag closevariable %}</code>
+          {% endfor %}
+        </div>
+      </div>
+      <button class="oh-btn oh-btn--secondary" type="submit">{% trans "Save Configuration" %}</button>
+    </form>
+  </div>
+</div>
+<script>
+  (function () {
+    function initTravelOrderEditor() {
+      var $template = $("#order_template");
+      if (!$template.length || $template.next(".note-editor").length) return;
+      $template.summernote({
+        height: 650,
+        toolbar: [
+          ["style", ["style"]],
+          ["font", ["bold", "italic", "underline", "clear"]],
+          ["fontname", ["fontname"]],
+          ["color", ["color"]],
+          ["para", ["ul", "ol", "paragraph"]],
+          ["table", ["table"]],
+          ["insert", ["link", "picture", "hr"]],
+          ["view", ["fullscreen", "codeview", "help"]]
+        ],
+        callbacks: {
+          onChange: function (contents) {
+            $template.val(contents);
+          }
+        }
+      });
+    }
+    $(document).ready(initTravelOrderEditor);
+  })();
+</script>
+{% endblock %}
