@@ -2,10 +2,9 @@
 This page handles the cbv methods for Biometric app
 """
 
+import logging
 from typing import Any
-from venv import logger
 
-from apscheduler.schedulers.background import BackgroundScheduler
 from django.conf import settings
 from django.contrib import messages
 from django.http import HttpResponse
@@ -18,12 +17,6 @@ from zk import ZK
 from biometric.filters import BiometricDeviceFilter
 from biometric.forms import BiometricDeviceForm, BiometricDeviceSchedulerForm
 from biometric.models import BiometricDevices
-from biometric.views import (
-    anviz_biometric_attendance_scheduler,
-    cosec_biometric_attendance_scheduler,
-    str_time_seconds,
-    zk_biometric_attendance_scheduler,
-)
 from horilla.http.response import HorillaRedirect
 from horilla_views.cbv_methods import login_required, permission_required
 from horilla_views.generic.cbv.views import (
@@ -31,6 +24,8 @@ from horilla_views.generic.cbv.views import (
     HorillaFormView,
     HorillaNavView,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @method_decorator(login_required, name="dispatch")
@@ -265,33 +260,32 @@ class BiometricSheduleForm(HorillaFormView):
                 device = BiometricDevices.objects.get(id=self.form.instance.pk)
 
                 if device.machine_type == "zk":
+                    conn = None
                     try:
                         port_no = device.port
                         machine_ip = device.machine_ip
-                        conn = None
                         zk_device = ZK(
                             machine_ip,
                             port=port_no,
-                            timeout=5,
-                            password=0,
+                            timeout=60,
+                            password=int(device.zk_password),
                             force_udp=False,
                             ommit_ping=False,
                         )
                         conn = zk_device.connect()
-                        conn.test_voice(index=0)
+                        # A successful connection is sufficient here.  The
+                        # voice-test command is not supported by every ZKTeco
+                        # firmware and is unrelated to attendance fetching.
                         duration = self.request.POST.get("scheduler_duration")
                         device = BiometricDevices.objects.get(id=self.form.instance.pk)
+                        existing_thread = settings.BIO_DEVICE_THREADS.get(device.id)
+                        if existing_thread:
+                            existing_thread.stop()
+                            del settings.BIO_DEVICE_THREADS[device.id]
                         device.scheduler_duration = duration
                         device.is_scheduler = True
                         device.is_live = False
                         device.save()
-                        scheduler = BackgroundScheduler()
-                        scheduler.add_job(
-                            lambda: zk_biometric_attendance_scheduler(device.id),
-                            "interval",
-                            seconds=str_time_seconds(device.scheduler_duration),
-                        )
-                        scheduler.start()
                         return HorillaRedirect(self.request)
                     except Exception as error:
                         logger.error(
@@ -313,18 +307,14 @@ class BiometricSheduleForm(HorillaFormView):
                         </script>
                         """
                         return HttpResponse(script)
+                    finally:
+                        if conn is not None:
+                            conn.disconnect()
                 elif device.machine_type == "anviz":
                     duration = self.request.POST.get("scheduler_duration")
                     device.is_scheduler = True
                     device.scheduler_duration = duration
                     device.save()
-                    scheduler = BackgroundScheduler()
-                    scheduler.add_job(
-                        lambda: anviz_biometric_attendance_scheduler(device.id),
-                        "interval",
-                        seconds=str_time_seconds(device.scheduler_duration),
-                    )
-                    scheduler.start()
                     return HorillaRedirect(self.request)
                 else:
                     duration = self.request.POST.get("scheduler_duration")
@@ -332,17 +322,10 @@ class BiometricSheduleForm(HorillaFormView):
                     device.is_live = False
                     device.scheduler_duration = duration
                     device.save()
-                    scheduler = BackgroundScheduler()
                     existing_thread = settings.BIO_DEVICE_THREADS.get(device.id)
                     if existing_thread:
                         existing_thread.stop()
                         del settings.BIO_DEVICE_THREADS[device.id]
-                    scheduler.add_job(
-                        lambda: cosec_biometric_attendance_scheduler(device.id),
-                        "interval",
-                        seconds=str_time_seconds(device.scheduler_duration),
-                    )
-                    scheduler.start()
                     return HorillaRedirect(self.request)
             # else:
             #     message = _("Biometric device added successfully.")

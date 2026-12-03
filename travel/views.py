@@ -103,7 +103,7 @@ def travel_dashboard(request):
     if not can_view_all:
         trips = [
             trip for trip in trips
-            if trip.employee == employee or check_manager(employee, trip)
+            if trip.employee == employee or check_manager(employee, trip.employee)
         ]
     trips = sorted(trips, key=lambda trip: (trip.departure_date, trip.return_date))
     active_trips = [trip for trip in trips if trip.departure_date <= today]
@@ -154,7 +154,7 @@ def travel_approvals(request):
     if not can_view_all:
         requests = [
             item for item in requests
-            if check_manager(employee, item)
+            if check_manager(employee, item.employee)
         ]
     return _render_requests(request, requests, employee, "Travel Approvals", False)
 
