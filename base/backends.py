@@ -187,33 +187,48 @@ EMAIL_BACKEND = getattr(settings, "EMAIL_BACKEND", "")
 BACKEND_CLASS: EmailBackend = DefaultHorillaMailBackend
 default = "base.backends.ConfiguredEmailBackend"
 
-setattr(BACKEND_CLASS, "send_messages", DefaultHorillaMailBackend.send_messages)
-
 if EMAIL_BACKEND and EMAIL_BACKEND != default:
     module_path, class_name = EMAIL_BACKEND.rsplit(".", 1)
     module = importlib.import_module(module_path)
     BACKEND_CLASS = getattr(module, class_name)
 
+# Keep the configured backend implementation before wrapping it below. Using
+# ``super(BACKEND_CLASS, self)`` from ConfiguredEmailBackend skips a custom
+# backend and can reach Django's abstract BaseEmailBackend.send_messages().
+BACKEND_SEND_MESSAGES = BACKEND_CLASS.send_messages
+
 
 class ConfiguredEmailBackend(BACKEND_CLASS):
 
     def send_messages(self, email_messages):
-        response = super(BACKEND_CLASS, self).send_messages(email_messages)
+        response = BACKEND_SEND_MESSAGES(self, email_messages)
         for message in email_messages:
-            from_email = (
-                self.dynamic_from_email_with_display_name
-                or message.from_email
-                or getattr(settings, "DEFAULT_FROM_EMAIL", "")
-            )
-            email_log = EmailLog(
-                subject=message.subject,
-                from_email=from_email,
-                to=message.to,
-                body=redact_credential_body(message.subject, message.body),
-                status="sent" if response else "failed",
-                company_id=get_current_company(),
-            )
-            email_log.save()
+            try:
+                from_email = (
+                    self.dynamic_from_email_with_display_name
+                    or message.from_email
+                    or getattr(settings, "DEFAULT_FROM_EMAIL", "")
+                )
+                # Django stores recipients as a list, while EmailLog.to is a
+                # scalar field. Passing the list through works until the
+                # database adapter rejects it, which used to make every mail
+                # request look unsuccessful after SMTP had already delivered
+                # the message.
+                recipients = ", ".join(str(address) for address in message.to)
+                email_log = EmailLog(
+                    subject=message.subject,
+                    from_email=from_email,
+                    to=recipients,
+                    body=redact_credential_body(message.subject, message.body),
+                    status="sent" if response else "failed",
+                    company_id=get_current_company(),
+                )
+                email_log.save()
+            except Exception:
+                # Mail-log persistence is observability, not delivery. Never
+                # turn a successfully sent message into an application error
+                # because the audit row cannot be written.
+                logger.exception("Unable to persist outbound email log")
         return response
 
 
